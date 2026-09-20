@@ -1,0 +1,82 @@
+# Minimal dev stack: local Postgres + OpenWA
+# OpenWA config mirrors official docker-compose.dev.yml requirements
+#
+# Start:  docker compose -f docker-compose.dev.yml up -d
+# Reset:  docker compose -f docker-compose.dev.yml down && docker volume rm wp_saas_int_openwa_dev_data
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wpsaas
+      POSTGRES_PASSWORD: wpsaas_secret
+      POSTGRES_DB: wpsaas
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wpsaas -d wpsaas"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  openwa:
+    image: rmyndharis/openwa:0.23.3
+    ports:
+      - "127.0.0.1:2785:2785"
+    # Required by official OpenWA image (Chromium + read-only rootfs)
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    read_only: true
+    tmpfs:
+      - /tmp
+    shm_size: "1gb"
+    pids_limit: 2048
+    mem_limit: 2g
+    environment:
+      NODE_ENV: development
+      TZ: UTC
+      PORT: "2785"
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/.config
+      XDG_CACHE_HOME: /tmp/.cache
+      LOG_LEVEL: info
+      AUTO_START_SESSIONS: "false"
+      DATABASE_TYPE: sqlite
+      DATABASE_SYNCHRONIZE: "true"
+      DATABASE_LOGGING: "false"
+      SESSION_DATA_PATH: /app/data/sessions
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_PATH: /app/data/media
+      PLUGINS_DIR: /app/data/plugins
+      ENGINE_TYPE: whatsapp-web.js
+      PUPPETEER_HEADLESS: "true"
+      PUPPETEER_EXECUTABLE_PATH: /usr/local/bin/puppeteer-chrome
+      PUPPETEER_ARGS: "--no-sandbox,--disable-setuid-sandbox,--disable-dev-shm-usage,--disable-gpu"
+      REDIS_ENABLED: "false"
+      QUEUE_ENABLED: "false"
+      CACHE_ENABLED: "false"
+      ALLOW_DEV_API_KEY: "true"
+      ENABLE_SWAGGER: "true"
+    volumes:
+      - openwa_dev_data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2785/api/health/ready"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+volumes:
+  postgres_dev_data:
+  openwa_dev_data:
